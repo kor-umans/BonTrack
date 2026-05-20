@@ -1,0 +1,59 @@
+databases:
+  - name: bontrack-db
+    databaseName: bontrack
+    user: bontrack
+    plan: free
+
+services:
+  - type: web
+    name: bontrack
+    runtime: python
+    rootDir: backend
+    buildCommand: >-
+      apt-get update -qq &&
+      apt-get install -y -qq --no-install-recommends tesseract-ocr tesseract-ocr-nld &&
+      pip install -r requirements.txt
+    startCommand: >-
+      gunicorn "app:create_app()"
+      --workers 2
+      --threads 4
+      --timeout 120
+      --bind 0.0.0.0:$PORT
+      --access-logfile -
+      --error-logfile -
+    plan: free
+    healthCheckPath: /api/auth/me
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bontrack-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: FLASK_ENV
+        value: production
+      # Set these manually in the Render dashboard after first deploy:
+      - key: APP_URL
+        sync: false
+      - key: MAIL_SERVER
+        sync: false
+      - key: MAIL_PORT
+        sync: false
+      - key: MAIL_USE_TLS
+        sync: false
+      - key: MAIL_USERNAME
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_DEFAULT_SENDER
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRO_PRICE_ID
+        sync: false
+      - key: STRIPE_BUSINESS_PRICE_ID
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

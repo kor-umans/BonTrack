@@ -1,0 +1,54 @@
+# ── Environment ────────────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+
+# ── Python ──────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# ── Virtual environment ──────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+backend/.venv/
+
+# ── Uploads (keep folder, ignore contents) ──────────────────────────────────
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# ── Exports / temp files ─────────────────────────────────────────────────────
+*.xlsx
+*.csv
+*.pdf
+*.zip
+.tmp/
+tmp/
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── OS ───────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# ── Credentials ───────────────────────────────────────────────────────────────
+credentials.json
+token.json
+service-account.json

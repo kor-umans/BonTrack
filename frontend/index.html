@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#3B82F6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BonTrack" />
+  <title>BonTrack</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { DEFAULT: '#6366f1', dark: '#4f46e5', light: '#818cf8' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; }
+    .slide-up { animation: slideUp 0.3s ease-out; }
+    @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .spinner { animation: spin 1s linear infinite; }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    #video-preview { object-fit: cover; }
+    .status-bar-safe { padding-top: env(safe-area-inset-top); }
+    .bottom-safe { padding-bottom: env(safe-area-inset-bottom); }
+  </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex flex-col">
+
+  <!-- Verify email banner -->
+  <div id="verify-banner" class="hidden bg-amber-600 text-white text-xs font-semibold text-center py-2 px-4 flex items-center justify-center gap-2">
+    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+        d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+    </svg>
+    Bevestig je e-mailadres — check je inbox
+    <button id="btn-resend-verify" class="underline ml-1">Opnieuw versturen</button>
+  </div>
+
+  <!-- Header -->
+  <header class="status-bar-safe bg-slate-900 border-b border-slate-800 sticky top-0 z-40">
+    <div class="flex items-center justify-between px-4 py-3">
+      <div class="flex items-center gap-2">
+        <svg class="w-7 h-7 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+        </svg>
+        <span class="text-lg font-bold tracking-tight">BonTrack</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <!-- Tier badge (hidden for free) -->
+        <span id="header-tier-badge" class="hidden text-xs font-bold px-2 py-0.5 rounded-full bg-blue-700 text-blue-100"></span>
+        <button id="btn-history"
+          class="p-2 rounded-xl bg-slate-800 active:bg-slate-700 transition-colors"
+          aria-label="Geschiedenis">
+          <svg class="w-5 h-5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main content area (pages) -->
+  <main class="flex-1 overflow-y-auto">
+
+    <!-- PAGE: Scan -->
+    <div id="page-scan" class="page px-4 py-5 max-w-md mx-auto">
+      <h1 class="text-2xl font-bold mb-1">Bonnetje scannen</h1>
+      <p class="text-slate-400 text-sm mb-4">Maak een foto of upload een afbeelding</p>
+
+      <!-- Free tier usage bar (hidden for pro/business) -->
+      <div id="usage-bar-wrap" class="hidden mb-5 bg-slate-800 rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs mb-2">
+          <span class="text-slate-400 font-medium">Scans deze maand</span>
+          <span id="usage-label" class="font-bold text-white"></span>
+        </div>
+        <div class="h-2 bg-slate-700 rounded-full overflow-hidden">
+          <div id="usage-fill" class="h-full rounded-full transition-all duration-500 bg-brand"></div>
+        </div>
+        <button id="btn-upgrade-from-bar"
+          class="w-full mt-3 py-2 rounded-xl bg-blue-600 active:bg-blue-500 text-xs font-semibold
+                 transition-colors text-center hidden">
+          Upgrade naar Pro — onbeperkt scannen
+        </button>
+      </div>
+
+      <!-- Camera preview area -->
+      <div id="camera-container" class="relative rounded-2xl overflow-hidden bg-slate-800 mb-4"
+           style="aspect-ratio: 3/4;">
+        <!-- Idle state -->
+        <div id="camera-idle" class="absolute inset-0 flex flex-col items-center justify-center gap-3">
+          <svg class="w-16 h-16 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+              d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+              d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+          <span class="text-slate-500 text-sm">Camera of upload</span>
+        </div>
+        <!-- Live camera feed -->
+        <video id="video-preview" class="absolute inset-0 w-full h-full hidden" autoplay playsinline muted></video>
+        <!-- Captured / uploaded image preview -->
+        <img id="img-preview" class="absolute inset-0 w-full h-full object-cover hidden" alt="Bonnetje preview" />
+        <!-- Viewfinder overlay when camera is live -->
+        <div id="viewfinder" class="hidden absolute inset-4 border-2 border-brand rounded-xl pointer-events-none
+             [box-shadow:0_0_0_9999px_rgba(15,23,42,0.6)]"></div>
+      </div>
+
+      <!-- Camera controls -->
+      <div id="controls-idle" class="flex gap-3 mb-4">
+        <button id="btn-camera"
+          class="flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl bg-brand active:bg-brand-dark
+                 font-semibold text-sm transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+          Camera
+        </button>
+        <button id="btn-upload"
+          class="flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl bg-slate-700 active:bg-slate-600
+                 font-semibold text-sm transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+          </svg>
+          Upload
+        </button>
+        <input id="file-input" type="file" accept="image/*" class="hidden" />
+      </div>
+
+      <!-- Capture button (shown when camera is live) -->
+      <div id="controls-live" class="hidden flex gap-3 mb-4">
+        <button id="btn-cancel-camera"
+          class="flex-1 py-4 rounded-2xl bg-slate-700 active:bg-slate-600 font-semibold text-sm transition-colors">
+          Annuleren
+        </button>
+        <button id="btn-capture"
+          class="flex-2 flex items-center justify-center gap-2 px-8 py-4 rounded-2xl bg-brand
+                 active:bg-brand-dark font-semibold text-sm transition-colors">
+          <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="8"/>
+          </svg>
+          Maak foto
+        </button>
+      </div>
+
+      <!-- Retake / Scan controls (shown after capture) -->
+      <div id="controls-captured" class="hidden flex gap-3 mb-4">
+        <button id="btn-retake"
+          class="flex-1 py-4 rounded-2xl bg-slate-700 active:bg-slate-600 font-semibold text-sm transition-colors">
+          Opnieuw
+        </button>
+        <button id="btn-scan"
+          class="flex-1 py-4 rounded-2xl bg-brand active:bg-brand-dark font-semibold text-sm transition-colors">
+          Scannen
+        </button>
+      </div>
+
+      <!-- Processing state -->
+      <div id="processing-state" class="hidden flex flex-col items-center gap-3 py-6">
+        <svg class="spinner w-10 h-10 text-brand" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+          <path class="opacity-75" fill="currentColor"
+            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+        </svg>
+        <span class="text-slate-300 text-sm font-medium" id="processing-label">Verwerken...</span>
+      </div>
+
+      <!-- Hidden canvas for capture -->
+      <canvas id="capture-canvas" class="hidden"></canvas>
+    </div>
+
+    <!-- PAGE: Result -->
+    <div id="page-result" class="page hidden px-4 py-5 max-w-md mx-auto slide-up">
+      <div class="flex items-center gap-3 mb-5">
+        <button id="btn-back-to-scan"
+          class="p-2 rounded-xl bg-slate-800 active:bg-slate-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+          </svg>
+        </button>
+        <h1 class="text-xl font-bold">Resultaat</h1>
+      </div>
+
+      <!-- Success banner -->
+      <div id="result-banner" class="flex items-center gap-3 p-4 rounded-2xl bg-emerald-900/40
+           border border-emerald-700 mb-5">
+        <svg class="w-6 h-6 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+        </svg>
+        <span class="text-emerald-300 text-sm font-medium">Bonnetje succesvol gescand</span>
+      </div>
+
+      <!-- Extracted data form -->
+      <form id="result-form" class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Leverancier</label>
+          <input id="field-supplier" type="text"
+            class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700
+                   focus:border-brand focus:outline-none text-white text-sm"
+            placeholder="Albert Heijn" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Bedrag</label>
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">€</span>
+              <input id="field-amount" type="number" step="0.01" min="0"
+                class="w-full pl-7 pr-3 py-3 rounded-xl bg-slate-800 border border-slate-700
+                       focus:border-brand focus:outline-none text-white text-sm"
+                placeholder="0.00" />
+            </div>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Datum</label>
+            <input id="field-date" type="date"
+              class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700
+                     focus:border-brand focus:outline-none text-white text-sm" />
+          </div>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Categorie</label>
+          <select id="field-category"
+            class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700
+                   focus:border-brand focus:outline-none text-white text-sm appearance-none">
+            <option value="">Selecteer categorie...</option>
+            <option value="brandstof">Brandstof</option>
+            <option value="restaurant">Restaurant / Café</option>
+            <option value="levensmiddelen">Levensmiddelen</option>
+            <option value="kantoormateriaal">Kantoormateriaal</option>
+            <option value="bouw_materiaal">Bouw / Materiaal</option>
+            <option value="kleding">Kleding</option>
+            <option value="telecom">Telecom</option>
+            <option value="transport">Transport</option>
+            <option value="gezondheidszorg">Gezondheidszorg</option>
+            <option value="overig">Overig</option>
+          </select>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Notitie</label>
+          <textarea id="field-note" rows="2"
+            class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700
+                   focus:border-brand focus:outline-none text-white text-sm resize-none"
+            placeholder="Optionele notitie..."></textarea>
+        </div>
+
+        <!-- Confidence indicator -->
+        <div id="confidence-bar" class="hidden">
+          <div class="flex justify-between text-xs text-slate-500 mb-1">
+            <span>OCR betrouwbaarheid</span>
+            <span id="confidence-value">0%</span>
+          </div>
+          <div class="h-1.5 bg-slate-700 rounded-full overflow-hidden">
+            <div id="confidence-fill" class="h-full bg-brand rounded-full transition-all duration-500"
+                 style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Deductibility card -->
+        <div id="deductibility-card" class="hidden rounded-2xl border p-4 transition-all duration-300">
+          <div class="flex items-start gap-3">
+            <!-- Icon -->
+            <div id="deduct-icon"
+              class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+            </div>
+            <!-- Content -->
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2 mb-2">
+                <span id="deduct-label" class="font-semibold text-sm"></span>
+                <span id="deduct-pct"
+                  class="text-xs font-bold px-2 py-0.5 rounded-full"></span>
+                <span id="deduct-btw"
+                  class="text-xs px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 hidden">
+                  BTW recupereerbaar
+                </span>
+              </div>
+              <p id="deduct-rule" class="text-xs font-medium text-slate-400 mb-2"></p>
+              <!-- Education text (collapsible) -->
+              <div id="deduct-education-wrapper">
+                <p id="deduct-education"
+                  class="text-xs text-slate-300 leading-relaxed line-clamp-2"></p>
+                <button id="deduct-toggle"
+                  class="text-xs text-slate-500 mt-1.5 flex items-center gap-1 hover:text-slate-300 transition-colors">
+                  <span id="deduct-toggle-label">Meer lezen</span>
+                  <svg id="deduct-toggle-icon" class="w-3 h-3 transition-transform duration-200"
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                      d="M19 9l-7 7-7-7"/>
+                  </svg>
+                </button>
+              </div>
+              <!-- Match info -->
+              <div id="deduct-match" class="hidden mt-2 text-xs text-slate-500 flex items-center gap-1">
+                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <span id="deduct-match-text"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full py-4 rounded-2xl bg-brand active:bg-brand-dark font-semibold text-sm
+                 transition-colors mt-2">
+          Opslaan
+        </button>
+      </form>
+    </div>
+
+    <!-- PAGE: History -->
+    <div id="page-history" class="page hidden px-4 py-5 max-w-md mx-auto">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3">
+          <button id="btn-back-from-history"
+            class="p-2 rounded-xl bg-slate-800 active:bg-slate-700">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+            </svg>
+          </button>
+          <h1 class="text-xl font-bold">Geschiedenis</h1>
+        </div>
+        <!-- Toggle export panel -->
+        <button id="btn-toggle-export"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-700 active:bg-slate-600
+                 text-sm font-semibold transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586
+                 a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+          Exporteren
+          <svg id="export-toggle-chevron" class="w-3 h-3 transition-transform duration-200"
+            fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Export panel -->
+      <div id="export-panel" class="hidden mb-4 bg-slate-800 rounded-2xl p-4 border border-slate-700">
+
+        <!-- Filters -->
+        <div class="grid grid-cols-2 gap-2 mb-4">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1.5 font-medium">Maand</label>
+            <input id="export-month" type="month"
+              class="w-full px-3 py-2 rounded-xl bg-slate-700 border border-slate-600
+                     text-white text-sm focus:border-blue-500 focus:outline-none"/>
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1.5 font-medium">Categorie</label>
+            <select id="export-category"
+              class="w-full px-3 py-2 rounded-xl bg-slate-700 border border-slate-600
+                     text-white text-sm focus:border-blue-500 focus:outline-none appearance-none">
+              <option value="">Alle categorieën</option>
+              <option value="brandstof">Brandstof</option>
+              <option value="restaurant">Restaurant / Café</option>
+              <option value="levensmiddelen">Levensmiddelen</option>
+              <option value="kantoormateriaal">Kantoormateriaal</option>
+              <option value="bouw_materiaal">Bouw / Materiaal</option>
+              <option value="kleding">Kleding</option>
+              <option value="telecom">Telecom</option>
+              <option value="transport">Transport</option>
+              <option value="gezondheidszorg">Gezondheidszorg</option>
+              <option value="overig">Overig</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Export format grid -->
+        <div class="grid grid-cols-2 gap-2">
+
+          <!-- Excel -->
+          <button id="btn-export-excel"
+            class="flex items-start gap-3 p-3 rounded-xl bg-slate-700 active:bg-slate-600
+                   transition-colors text-left">
+            <div class="w-9 h-9 rounded-lg bg-emerald-800/60 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M3 10h18M3 14h18M10 3v18M3 6a1 1 0 011-1h16a1 1 0 011 1v12a1 1 0 01-1
+                     1H4a1 1 0 01-1-1V6z"/>
+              </svg>
+            </div>
+            <div>
+              <div class="font-semibold text-sm text-white">Excel</div>
+              <div class="text-xs text-slate-400 leading-snug mt-0.5">
+                Maandoverzicht<br/>+ BTW samenvatting
+              </div>
+            </div>
+          </button>
+
+          <!-- PDF -->
+          <button id="btn-export-pdf"
+            class="flex items-start gap-3 p-3 rounded-xl bg-slate-700 active:bg-slate-600
+                   transition-colors text-left">
+            <div class="w-9 h-9 rounded-lg bg-red-800/60 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0
+                     0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+              </svg>
+            </div>
+            <div>
+              <div class="font-semibold text-sm text-white">PDF Rapport</div>
+              <div class="text-xs text-slate-400 leading-snug mt-0.5">
+                Voor boekhouder<br/>+ bonnetje fotos
+              </div>
+            </div>
+          </button>
+
+          <!-- CSV -->
+          <button id="btn-export-csv"
+            class="flex items-start gap-3 p-3 rounded-xl bg-slate-700 active:bg-slate-600
+                   transition-colors text-left">
+            <div class="w-9 h-9 rounded-lg bg-blue-800/60 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7M4 7c0-2 1-3 3-3h10c2 0 3 1 3
+                     3M4 7h16M9 11h6M9 15h4"/>
+              </svg>
+            </div>
+            <div>
+              <div class="font-semibold text-sm text-white">CSV</div>
+              <div class="text-xs text-slate-400 leading-snug mt-0.5">
+                Import-ready<br/>Exact / Yuki
+              </div>
+            </div>
+          </button>
+
+          <!-- ZIP backup -->
+          <button id="btn-export-zip"
+            class="flex items-start gap-3 p-3 rounded-xl bg-slate-700 active:bg-slate-600
+                   transition-colors text-left">
+            <div class="w-9 h-9 rounded-lg bg-amber-800/60 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0
+                     002-2V8m-9 4h4"/>
+              </svg>
+            </div>
+            <div>
+              <div class="font-semibold text-sm text-white">ZIP Backup</div>
+              <div class="text-xs text-slate-400 leading-snug mt-0.5">
+                Alles: fotos<br/>+ Excel + CSV
+              </div>
+            </div>
+          </button>
+
+        </div>
+      </div>
+
+      <!-- Summary stats -->
+      <div class="grid grid-cols-2 gap-3 mb-5">
+        <div class="bg-slate-800 rounded-2xl p-4">
+          <div class="text-xs text-slate-400 mb-1">Totaal deze maand</div>
+          <div class="text-2xl font-bold text-brand" id="stat-total">€0,00</div>
+        </div>
+        <div class="bg-slate-800 rounded-2xl p-4">
+          <div class="text-xs text-slate-400 mb-1">Aantal bonnetjes</div>
+          <div class="text-2xl font-bold" id="stat-count">0</div>
+        </div>
+      </div>
+
+      <!-- Receipt list -->
+      <div id="receipt-list" class="flex flex-col gap-3">
+        <div class="text-center text-slate-500 text-sm py-10" id="empty-state">
+          Nog geen bonnetjes. Maak een scan!
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: Account -->
+    <div id="page-account" class="page hidden px-4 py-5 max-w-md mx-auto">
+      <div class="flex items-center gap-3 mb-6">
+        <button id="btn-back-from-account" class="p-2 rounded-xl bg-slate-800 active:bg-slate-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+          </svg>
+        </button>
+        <h1 class="text-xl font-bold">Account</h1>
+      </div>
+
+      <!-- User info card -->
+      <div class="bg-slate-800 rounded-2xl p-5 mb-4">
+        <div class="flex items-center gap-4 mb-4">
+          <div class="w-12 h-12 rounded-full bg-brand flex items-center justify-center text-white font-bold text-lg shrink-0">
+            <span id="account-avatar-initial">?</span>
+          </div>
+          <div class="min-w-0">
+            <div id="account-name" class="font-bold text-white truncate"></div>
+            <div id="account-email" class="text-sm text-slate-400 truncate"></div>
+          </div>
+        </div>
+        <!-- Subscription badge -->
+        <div class="flex items-center justify-between">
+          <div>
+            <span id="account-tier-badge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-700 text-slate-300"></span>
+            <span id="account-status-badge" class="hidden ml-2 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-800 text-amber-200">Vervallen</span>
+          </div>
+          <span id="account-period-end" class="text-xs text-slate-500"></span>
+        </div>
+      </div>
+
+      <!-- Free usage summary -->
+      <div id="account-usage-card" class="hidden bg-slate-800 rounded-2xl p-4 mb-4">
+        <div class="flex justify-between text-sm mb-2">
+          <span class="text-slate-400">Scans gebruikt</span>
+          <span id="account-usage-label" class="font-semibold text-white"></span>
+        </div>
+        <div class="h-2 bg-slate-700 rounded-full overflow-hidden">
+          <div id="account-usage-fill" class="h-full rounded-full bg-brand transition-all"></div>
+        </div>
+      </div>
+
+      <!-- Upgrade / manage subscription -->
+      <div id="account-subscription-actions" class="mb-4 flex flex-col gap-2">
+        <button id="btn-upgrade-pro"
+          class="hidden w-full py-3.5 rounded-2xl bg-blue-600 active:bg-blue-500 font-semibold text-sm transition-colors">
+          Upgrade naar Pro — €12/maand
+        </button>
+        <button id="btn-upgrade-business"
+          class="hidden w-full py-3.5 rounded-2xl bg-indigo-600 active:bg-indigo-500 font-semibold text-sm transition-colors">
+          Upgrade naar Business — €25/maand
+        </button>
+        <button id="btn-manage-subscription"
+          class="hidden w-full py-3.5 rounded-2xl bg-slate-700 active:bg-slate-600 font-semibold text-sm transition-colors">
+          Abonnement beheren (Stripe)
+        </button>
+      </div>
+
+      <!-- Settings actions -->
+      <div class="flex flex-col gap-2 mb-4">
+        <button id="btn-change-password"
+          class="flex items-center gap-3 w-full py-3.5 px-4 rounded-2xl bg-slate-800 active:bg-slate-700 transition-colors text-left">
+          <svg class="w-5 h-5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+          </svg>
+          <span class="text-sm font-medium">Wachtwoord wijzigen</span>
+        </button>
+
+        <button id="btn-gdpr-export"
+          class="flex items-center gap-3 w-full py-3.5 px-4 rounded-2xl bg-slate-800 active:bg-slate-700 transition-colors text-left">
+          <svg class="w-5 h-5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414A1 1 0 0119 9.414V19a2 2 0 01-2 2z"/>
+          </svg>
+          <span class="text-sm font-medium">Mijn gegevens downloaden (GDPR)</span>
+        </button>
+
+        <button id="btn-logout"
+          class="flex items-center gap-3 w-full py-3.5 px-4 rounded-2xl bg-slate-800 active:bg-slate-700 transition-colors text-left">
+          <svg class="w-5 h-5 text-red-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+          </svg>
+          <span class="text-sm font-medium text-red-400">Uitloggen</span>
+        </button>
+      </div>
+
+      <!-- Delete account -->
+      <div class="border-t border-slate-800 pt-4">
+        <button id="btn-delete-account"
+          class="text-xs text-slate-600 hover:text-red-400 transition-colors w-full text-center py-2">
+          Account verwijderen
+        </button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Upgrade modal -->
+  <div id="upgrade-modal"
+    class="hidden fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm px-4 pb-6">
+    <div class="w-full max-w-sm bg-slate-800 rounded-3xl p-6 shadow-2xl border border-slate-700 slide-up">
+      <div class="text-center mb-6">
+        <div class="w-14 h-14 rounded-2xl bg-blue-700/30 flex items-center justify-center mx-auto mb-4">
+          <svg class="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/>
+          </svg>
+        </div>
+        <h2 class="text-xl font-bold mb-1">Limiet bereikt</h2>
+        <p class="text-slate-400 text-sm">
+          Je hebt het maximum van <strong class="text-white">10 scans</strong> per maand bereikt.<br/>
+          Upgrade naar Pro voor onbeperkte scans.
+        </p>
+      </div>
+
+      <!-- Plan cards -->
+      <div class="flex flex-col gap-3 mb-5">
+        <button id="modal-upgrade-pro"
+          class="flex items-center justify-between p-4 rounded-2xl bg-blue-700/20 border border-blue-600
+                 active:bg-blue-700/40 transition-colors text-left">
+          <div>
+            <div class="font-bold text-sm text-white">BonTrack Pro</div>
+            <div class="text-xs text-slate-400 mt-0.5">Onbeperkte scans · PDF/Excel/CSV</div>
+          </div>
+          <div class="text-right shrink-0 ml-3">
+            <div class="font-bold text-blue-400">€12</div>
+            <div class="text-xs text-slate-500">/maand</div>
+          </div>
+        </button>
+
+        <button id="modal-upgrade-business"
+          class="flex items-center justify-between p-4 rounded-2xl bg-indigo-700/20 border border-indigo-600
+                 active:bg-indigo-700/40 transition-colors text-left">
+          <div>
+            <div class="font-bold text-sm text-white">BonTrack Business</div>
+            <div class="text-xs text-slate-400 mt-0.5">Alles van Pro · tot 10 teamleden</div>
+          </div>
+          <div class="text-right shrink-0 ml-3">
+            <div class="font-bold text-indigo-400">€25</div>
+            <div class="text-xs text-slate-500">/maand</div>
+          </div>
+        </button>
+      </div>
+
+      <button id="modal-close"
+        class="w-full py-3 rounded-2xl text-slate-400 text-sm hover:text-white transition-colors">
+        Niet nu
+      </button>
+    </div>
+  </div>
+
+  <!-- Change password modal -->
+  <div id="change-pw-modal"
+    class="hidden fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm px-4 pb-6">
+    <div class="w-full max-w-sm bg-slate-800 rounded-3xl p-6 shadow-2xl border border-slate-700 slide-up">
+      <h2 class="text-lg font-bold mb-5">Wachtwoord wijzigen</h2>
+      <form id="form-change-pw" class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Huidig wachtwoord</label>
+          <input id="pw-current" type="password"
+            class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700
+                   focus:border-brand focus:outline-none text-white text-sm"
+            placeholder="••••••••" />
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Nieuw wachtwoord</label>
+          <input id="pw-new" type="password"
+            class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700
+                   focus:border-brand focus:outline-none text-white text-sm"
+            placeholder="Minimaal 8 tekens" />
+        </div>
+        <div id="pw-change-error" class="hidden text-red-400 text-sm py-2 px-3 rounded-xl bg-red-900/30 border border-red-800"></div>
+        <div class="flex gap-2 mt-1">
+          <button type="button" id="btn-cancel-pw"
+            class="flex-1 py-3 rounded-2xl bg-slate-700 active:bg-slate-600 text-sm font-semibold transition-colors">
+            Annuleren
+          </button>
+          <button type="submit"
+            class="flex-1 py-3 rounded-2xl bg-brand active:bg-brand-dark text-sm font-semibold transition-colors">
+            Opslaan
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast"
+    class="fixed bottom-6 left-4 right-4 max-w-md mx-auto py-3 px-4 rounded-2xl font-medium text-sm
+           text-center shadow-xl hidden z-50 transition-all duration-300 bottom-safe">
+  </div>
+
+  <!-- Bottom nav bar -->
+  <nav class="bottom-safe bg-slate-900 border-t border-slate-800 sticky bottom-0 z-40">
+    <div class="flex max-w-md mx-auto">
+      <button data-page="scan"
+        class="nav-btn flex-1 flex flex-col items-center gap-1 py-3 text-brand">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        <span class="text-xs font-medium">Scan</span>
+      </button>
+      <button data-page="history"
+        class="nav-btn flex-1 flex flex-col items-center gap-1 py-3 text-slate-500">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span class="text-xs font-medium">Geschiedenis</span>
+      </button>
+      <button data-page="account"
+        class="nav-btn flex-1 flex flex-col items-center gap-1 py-3 text-slate-500">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+        </svg>
+        <span class="text-xs font-medium">Account</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Offline indicator (top bar) -->
+  <div id="offline-indicator"
+    class="hidden fixed top-0 left-0 right-0 z-50 bg-amber-600 text-white
+           text-xs font-semibold text-center py-1.5 px-4 flex items-center justify-center gap-2">
+    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+        d="M18.364 5.636a9 9 0 010 12.728M15.536 8.464a5 5 0 010 7.072M12 12h.01"/>
+    </svg>
+    Geen internetverbinding — bonnetjes worden bewaard
+  </div>
+
+  <!-- Offline upload queue banner -->
+  <div id="offline-queue-banner"
+    class="hidden fixed bottom-24 left-4 right-4 max-w-md mx-auto z-50
+           bg-amber-700/95 backdrop-blur-sm rounded-2xl p-4 shadow-xl
+           border border-amber-600 flex items-center gap-3">
+    <svg class="w-5 h-5 text-amber-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/>
+    </svg>
+    <div class="flex-1 text-sm text-white">
+      <span id="offline-queue-count">0</span> bonnetje(s) wachten op scan
+    </div>
+    <button id="btn-process-queue"
+      class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500 active:bg-amber-400
+             transition-colors whitespace-nowrap">
+      Nu verwerken
+    </button>
+  </div>
+
+  <!-- Install prompt banner -->
+  <div id="install-banner"
+    class="hidden fixed bottom-24 left-4 right-4 max-w-md mx-auto z-50
+           bg-slate-800/97 backdrop-blur-sm rounded-2xl p-4 shadow-xl
+           border border-slate-600 flex items-start gap-3">
+    <img src="/icons/icon-192.png" class="w-10 h-10 rounded-xl shrink-0" alt="" />
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-bold text-white mb-0.5">Installeer BonTrack</p>
+      <p class="text-xs text-slate-400 mb-3">
+        Installeer de app op je telefoon voor snelle toegang
+      </p>
+      <!-- iOS Safari manual instructions -->
+      <p id="install-ios-hint" class="hidden text-xs text-slate-400 mb-3 leading-relaxed">
+        Tik onderaan op
+        <svg class="inline w-4 h-4 mx-0.5 text-slate-300 align-text-bottom" fill="none"
+          stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+        </svg>
+        en kies <strong class="text-white">Zet op beginscherm</strong>
+      </p>
+      <div class="flex gap-2">
+        <button id="btn-install"
+          class="flex-1 py-2 rounded-xl bg-blue-600 active:bg-blue-500 text-sm font-semibold
+                 transition-colors">
+          Installeren
+        </button>
+        <button id="btn-dismiss-install"
+          class="px-4 py-2 rounded-xl bg-slate-700 active:bg-slate-600 text-xs font-medium
+                 text-slate-300 transition-colors">
+          Niet nu
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/camera.js"></script>
+  <script src="/js/upload.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/pwa.js"></script>
+  <script src="/js/account.js"></script>
+</body>
+</html>
