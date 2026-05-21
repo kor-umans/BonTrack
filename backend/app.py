@@ -35,6 +35,13 @@ def _database_url() -> str:
     url = os.getenv('DATABASE_URL', 'postgresql://bontrack:bontrack@localhost:5432/bontrack')
     if url.startswith('postgres://'):
         url = 'postgresql://' + url[len('postgres://'):]
+    
+    # ✅ ADD SSL FOR RENDER POSTGRESQL
+    if '?' not in url:
+        url += '?sslmode=require'
+    elif 'sslmode' not in url:
+        url += '&sslmode=require'
+    
     return url
 
 
